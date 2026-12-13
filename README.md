@@ -1,47 +1,72 @@
 # Knowledge Service
 
-A document question-answering API with lexical and optional semantic retrieval. Upload text under a source name, search for passages, or ask a question with citations. It runs locally without API keys in extractive mode.
+[![CI](https://github.com/Furasfast346/work-repository/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Furasfast346/work-repository/actions/workflows/tests.yml)
 
-## Quick start
+Document search and question answering with inspectable citations. Runs locally in extractive mode without an LLM key; an OpenAI-compatible endpoint adds generation and optional semantic retrieval.
+
+**Python · FastAPI · SQLite FTS5 · BM25 · embeddings · Docker**
+
+## Try it
+
+```bash
+docker compose up --build
+```
+
+Open [the demo](http://localhost:8000) or [Swagger](http://localhost:8000/docs). Load the sample runbooks, ask “How do I rotate access tokens?”, and inspect the passages used in the answer. You can also add, replace and delete your own text documents.
+
+## How it works
+
+```mermaid
+flowchart LR
+    D[Documents] --> C[Overlapping chunks]
+    C --> F[(SQLite FTS5)]
+    C --> E[Optional embeddings]
+    E --> V[(Vector data)]
+    Q[Question] --> B[BM25]
+    Q --> S[Optional cosine search]
+    F --> B
+    V --> S
+    B --> R[Reciprocal rank fusion]
+    S --> R
+    R --> A[Extractive or generated answer]
+    A --> X[Citation ID validation]
+```
+
+Ingestion computes embeddings before replacing a document in a short transaction. Lexical and semantic candidates are combined by rank rather than comparing incompatible scores.
+
+## API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | /documents | Add or replace text |
+| GET | /documents | List indexed sources |
+| DELETE | /documents?source=… | Remove a source |
+| POST | /search | Return matching passages |
+| POST | /ask | Answer with cited passages |
+| GET | /health | Check database access |
+
+```bash
+curl -X POST http://localhost:8000/documents -H 'Content-Type: application/json' -d '{"source":"runbook","text":"Rotate access tokens in account settings."}'
+curl -X POST http://localhost:8000/ask -H 'Content-Type: application/json' -d '{"question":"How do I rotate tokens?"}'
+```
+
+## Development and evaluation
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+python -m pytest -q
+python -m rag.evaluate
 uvicorn rag.api:factory --factory
 ```
 
-Open http://localhost:8000 for the interactive demo, or /docs for the API. The demo includes sample operational runbooks, document ingestion, retrieval and cited answers. No model key is required for extractive mode.
+Set `LLM_BASE_URL` (including /v1 if required), `LLM_MODEL` and optionally `LLM_API_KEY` for generation. Set `EMBEDDING_MODEL` for semantic search. Use a fresh index or reingest documents after changing the embedding model. These variables are for the local process; pass them explicitly to the container if using Docker. External providers receive document content and questions.
 
-```bash
-curl -X POST localhost:8000/documents -H 'Content-Type: application/json' -d '{"source":"runbook","text":"Rotate access tokens in account settings. Revoke the old token."}'
-curl -X POST localhost:8000/ask -H 'Content-Type: application/json' -d '{"question":"How do I rotate tokens?"}'
-```
+The evaluation measures Recall@3 and MRR@3 on six synthetic retrieval examples. CI also builds the image and exercises ingestion and answering over HTTP. Tests use deterministic model substitutes, not a paid API.
 
-For generation set LLM_BASE_URL (including /v1 when needed), LLM_MODEL and optionally LLM_API_KEY. For semantic search also set EMBEDDING_MODEL; the same endpoint must support /embeddings. Use a fresh database or reingest documents after changing embedding models. A local OpenAI-compatible provider can keep documents on your machine. External providers receive document text and questions.
+## Trade-offs
 
-## Demo flow
+Single-user local demo, not a hosted multi-tenant service. Vector retrieval uses a bounded exact scan, not an ANN index. Citation validation checks passage identifiers, not factual entailment. Authentication, quotas and live model evaluation are outside the current scope.
 
-1. Load the sample runbooks or add your own text.
-2. Search for `rotate access tokens` or ask a question.
-3. Inspect the source and exact retrieved passage below the answer.
-
-The demo uses DOM text nodes for document content and model output, not HTML interpolation. It is for local use only.
-
-## Design
-
-- SQLite FTS5 with BM25 for lexical search.
-- Optional normalized vectors and exact cosine retrieval, combined with lexical results using reciprocal rank fusion.
-- Ingestion computes embeddings before a short atomic replacement transaction. Documents can be listed or deleted.
-- Search returns passage IDs, source and text. Generation validates citations against retrieved passages and abstains when no evidence is returned.
-- Tests use deterministic embedding and generator doubles. Retrieval evaluation reports Recall@3 and MRR@3 on a small synthetic dataset.
-
-```bash
-python -m pytest -q
-python -m rag.evaluate
-docker compose up --build
-```
-
-This is a single-user local service. Vector search is a bounded exact scan, not ANN; model identity must be held constant per index. Citation validation checks identifiers, not factual entailment. Authentication, quotas, live model evaluation and production deployment are not implemented. Do not expose it directly to the internet.
-
-The original research is preserved in the [legacy branch](../../tree/archive/legacy-research).
+[Previous research (legacy branch)](https://github.com/Furasfast346/work-repository/tree/archive/legacy-research)
