@@ -1,19 +1,39 @@
-# Разбор исторического прогона TopAI
+# Knowledge Service
 
-Здесь лежат результаты эксперимента с минутными свечами по восьми инструментам. Расчёт проверял, сколько сигналов переживают комиссии, спред и ограничения по риску.
+A document question-answering API with lexical and optional semantic retrieval. Upload text under a source name, search for passages, or ask a question with citations. It runs locally without API keys in extractive mode.
 
-| Вариант | Что получилось |
-| --- | --- |
-| Исходные сигналы | 803 033 сделки при независимом расчёте по каждому инструменту |
-| Общий портфель | 24 442 сделки после ограничений по размеру позиции и капиталу |
-| Строгий фильтр риска | 0 сделок при минимальном отношении прибыли к риску 1,60 |
+## Quick start
 
-Модель использует свечи и EMA. По таким данным нельзя восстановить очередь заявок и микроструктуру стакана. Поэтому цифры относятся к этому эксперименту.
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn rag.api:factory --factory
+```
 
-[Полный отчёт](REPORT_RU.md) · [Параметры и результаты в JSON](summary.json) · [Код бумажного симулятора](https://github.com/Furasfast346/TopAI_scalper)
+Open http://localhost:8000/docs.
 
-## Как читать результаты
+```bash
+curl -X POST localhost:8000/documents -H 'Content-Type: application/json' -d '{"source":"runbook","text":"Rotate access tokens in account settings. Revoke the old token."}'
+curl -X POST localhost:8000/ask -H 'Content-Type: application/json' -d '{"question":"How do I rotate tokens?"}'
+```
 
-В общем портфеле итоговый net PnL составил −9 945,62 USDT, а просадка по закрытым сделкам — 99,46%. Строгий фильтр не пропустил ни одной сделки: максимальное расчётное net RR (0,897) ниже заданного порога 1,60. Это отрицательный результат исследования, а не работающая торговая стратегия.
+For generation set LLM_BASE_URL (including /v1 when needed), LLM_MODEL and optionally LLM_API_KEY. For semantic search also set EMBEDDING_MODEL; the same endpoint must support /embeddings. Use a fresh database or reingest documents after changing embedding models. A local OpenAI-compatible provider can keep documents on your machine. External providers receive document text and questions.
 
-В репозитории сохранены отчёт и агрегированные метрики. Исходные свечи, CSV сделок и сам скрипт расчёта не включены, поэтому полный эксперимент здесь не воспроизводится.
+## Design
+
+- SQLite FTS5 with BM25 for lexical search.
+- Optional normalized vectors and exact cosine retrieval, combined with lexical results using reciprocal rank fusion.
+- Ingestion computes embeddings before a short atomic replacement transaction. Documents can be listed or deleted.
+- Search returns passage IDs, source and text. Generation validates citations against retrieved passages and abstains when no evidence is returned.
+- Tests use deterministic embedding and generator doubles. Retrieval evaluation reports Recall@3 and MRR@3 on a small synthetic dataset.
+
+```bash
+python -m pytest -q
+python -m rag.evaluate
+docker compose up --build
+```
+
+This is a single-user local service. Vector search is a bounded exact scan, not ANN; model identity must be held constant per index. Citation validation checks identifiers, not factual entailment. Authentication, quotas, live model evaluation and production deployment are not implemented. Do not expose it directly to the internet.
+
+The original research is preserved in the [legacy branch](../../tree/archive/legacy-research).
