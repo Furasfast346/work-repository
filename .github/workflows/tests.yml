@@ -13,3 +13,16 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
       - run: python -m rag.evaluate
+      - run: docker build -t knowledge-service:ci .
+      - name: Container smoke test
+        run: |
+          docker run -d --name knowledge-ci -p 127.0.0.1:18000:8000 knowledge-service:ci
+          trap 'docker logs knowledge-ci; docker rm -f knowledge-ci' EXIT
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:18000/health && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18000/health
+          curl -fsS http://127.0.0.1:18000/ | grep 'Knowledge Service'
+          curl -fsS -X POST http://127.0.0.1:18000/documents -H 'Content-Type: application/json' -d '{"source":"test","text":"Rotate access tokens."}'
+          curl -fsS -X POST http://127.0.0.1:18000/ask -H 'Content-Type: application/json' -d '{"question":"tokens"}' | python -c 'import json,sys; assert json.load(sys.stdin)["citations"][0]["source"] == "test"'

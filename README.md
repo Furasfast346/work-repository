@@ -11,7 +11,7 @@ pip install -r requirements.txt
 uvicorn rag.api:factory --factory
 ```
 
-Open http://localhost:8000/docs.
+Open http://localhost:8000 for the interactive demo, or /docs for the API. The demo includes sample operational runbooks, document ingestion, retrieval and cited answers. No model key is required for extractive mode.
 
 ```bash
 curl -X POST localhost:8000/documents -H 'Content-Type: application/json' -d '{"source":"runbook","text":"Rotate access tokens in account settings. Revoke the old token."}'
@@ -19,6 +19,14 @@ curl -X POST localhost:8000/ask -H 'Content-Type: application/json' -d '{"questi
 ```
 
 For generation set LLM_BASE_URL (including /v1 when needed), LLM_MODEL and optionally LLM_API_KEY. For semantic search also set EMBEDDING_MODEL; the same endpoint must support /embeddings. Use a fresh database or reingest documents after changing embedding models. A local OpenAI-compatible provider can keep documents on your machine. External providers receive document text and questions.
+
+## Demo flow
+
+1. Load the sample runbooks or add your own text.
+2. Search for `rotate access tokens` or ask a question.
+3. Inspect the source and exact retrieved passage below the answer.
+
+The demo uses DOM text nodes for document content and model output, not HTML interpolation. It is for local use only.
 
 ## Design
 
