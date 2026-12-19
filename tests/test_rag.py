@@ -71,3 +71,25 @@ def test_invalid_input(tmp_path):
     client = TestClient(create_app(tmp_path / "index.db"))
     assert client.post("/documents", json={"source": "guide", "text": "  "}).status_code == 422
     assert client.post("/ask", json={"question": "x", "limit": 99}).status_code == 422
+
+
+@pytest.mark.parametrize("limit", [0, -1, 101, True, 1.5])
+def test_index_rejects_invalid_search_limits(tmp_path, limit):
+    index = Index(tmp_path / "index.db")
+    index.ingest("guide", "rotate tokens")
+    with pytest.raises(ValueError, match="limit must be"):
+        index.search("tokens", limit)
+
+
+def test_failed_embedding_replacement_preserves_old_document(tmp_path):
+    class FlakyEmbeddings(Embeddings):
+        def embed(self, texts):
+            if any("broken" in text for text in texts):
+                return [[float("nan"), 0.0] for _ in texts]
+            return super().embed(texts)
+
+    index = Index(tmp_path / "index.db", FlakyEmbeddings())
+    index.ingest("guide", "refund policy")
+    with pytest.raises(ValueError):
+        index.ingest("guide", "broken replacement")
+    assert index.search("refund")[0].text == "refund policy"

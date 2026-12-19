@@ -103,6 +103,8 @@ class Index:
                     db.execute("SELECT source, count(*) FROM passages GROUP BY source ORDER BY source")]
 
     def search(self, question: str, limit: int = 5) -> list[Hit]:
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit must be an integer between 1 and 100")
         tokens = list(dict.fromkeys(re.findall(r"[^\W_]+", question, re.UNICODE)))[:32]
         if not tokens:
             return []
