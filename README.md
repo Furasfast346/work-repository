@@ -32,7 +32,7 @@ flowchart LR
     A --> X[Citation ID validation]
 ```
 
-Ingestion computes embeddings before replacing a document in a short transaction. Lexical and semantic candidates are combined by rank rather than comparing incompatible scores.
+Ingestion computes embeddings before replacing a document in a short transaction. If the embedding provider returns invalid vectors, the previous document remains intact. Direct index callers must request an integer search limit between 1 and 100. Lexical and semantic candidates are combined by rank rather than comparing incompatible scores.
 
 ## API
 
